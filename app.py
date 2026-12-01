@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 import numpy as np
 from PIL import Image
@@ -9,8 +10,7 @@ st.set_page_config(page_title="AI Pore Analyzer — Clinical & Research Tool", l
 st.title("AI Анализ состояния пор кожи лица")
 st.markdown(
     "**Инструмент-советчик для врачей-дерматологов**, а также исследовательский комплекс для **оценки эффективности "
-    "очищающих средств для кожи (натуральных и синтетических)**. Может использоваться специалистами и пользователями "
-    "с экспертизой в дерматологии."
+    "очищающих средств для кожи (натуральных и синтетических)**."
 )
 
 DEFAULT_NOSTRIL_PERCENTILE = 22
@@ -24,13 +24,13 @@ def reset_nostril_default():
 
 
 @st.cache_resource
-def load_models(version: str = "v3"):
+def load_models(version: str = "v5"):
     segmenter = FaceSkinSegmenter("models/bisenet_face_parsing.onnx")
     analyzer = PoreAnalyzerPipeline("models/pore_resnet50.onnx")
     return segmenter, analyzer
 
 
-segmenter, analyzer = load_models("v3")
+segmenter, analyzer = load_models("v5")
 
 # --- Боковая панель ---
 st.sidebar.header("1. Режим отображения")
@@ -86,31 +86,57 @@ min_skin_ratio = st.sidebar.slider(
     step=0.05,
 )
 
-# --- Методические рекомендации для дерматологов ---
-with st.expander("Методические рекомендации по настройке параметров (для дерматологов и исследователей)", expanded=True):
+# --- Методические рекомендации ---
+with st.expander("Методические рекомендации по настройке параметров", expanded=False):
     if display_mode == "clogged":
         st.markdown(
             """
-            **Режим «Области с загрязненными порами (clogged)» (серое наложение):**
-            * **Порог уверенности модели:** если увеличивать порог уверенности модели, она будет пропускать слабые загрязнения и выделять только выраженные участки.
-            * **Мин. доля чистой кожи в окне:** если нет возможности убрать волосы из кадра и сделать фото без теней, увеличивайте это значение до максимума (`1.00`), чтобы исключить ложные срабатывания на границах.
-            * **Размер окна анализа (px):** рекомендуемое значение — **`96` px**, но вы можете подбирать и увеличивать его, если видите ложные срабатывания на неоднородной текстуре кожи.
+            * **Порог уверенности модели:** увеличение пропускает слабые загрязнения и выделяет выраженные участки.
+            * **Мин. доля чистой кожи в окне:** при наличии теней или волос увеличивайте до `1.00`.
+            * **Размер окна анализа (px):** рекомендуемое значение — `96` px.
             """
         )
     else:
         st.markdown(
             """
-            **Режим «Области с чистыми порами (clean)» (зелёный градиент — чем более непрозрачный зелёный, тем чище кожа):**
-            * **Мягкий скрининг (не замечать слабые загрязнения):** уменьшайте **«Порог уверенности модели»** до минимума, если хотите, чтобы модель не реагировала на слабые загрязнения.
-            * **Анализ при наличии волос в кадре:** ставьте **«Мин. доля чистой кожи в окне»** на минимум, чтобы модель оценивала кожу даже через свисающие пряди волос.
-            * **Строгое выделение эталонно чистой кожи:** если хотите увидеть только те области, в которых кожа гарантированно чистая, ставьте на максимум оба параметра — **«Порог уверенности модели»** и **«Мин. доля чистой кожи в окне»**.
+            * **Мягкий скрининг:** уменьшайте порог уверенности модели.
+            * **Анализ при наличии волос:** ставьте мин. долю чистой кожи на минимум.
+            * **Строгое выделение:** максимизируйте оба параметра.
             """
         )
 
-uploaded_file = st.file_uploader("Загрузите фотографию лица (JPG, PNG)", type=list(("jpg", "jpeg", "png")))
+# --- Выбор источника изображения: готовые примеры или загрузка своего фото ---
+examples_dir = "examples"
+example_files = sorted([
+    f for f in os.listdir(examples_dir)
+    if f.lower().endswith((".jpg", ".jpeg", ".png"))
+]) if os.path.exists(examples_dir) else list()
 
-if uploaded_file is not None:
-    image = Image.open(uploaded_file).convert("RGB")
+source_options = list(("Готовые примеры (демо)", "Загрузить своё фото")) if example_files else list(("Загрузить своё фото",))
+source_mode = st.radio("Источник изображения:", options=source_options, horizontal=True)
+
+image = None
+
+if source_mode == "Готовые примеры (демо)" and example_files:
+    st.caption("Выберите один из тестовых снимков, чтобы сразу оценить работу пайплайна:")
+    cols_prev = st.columns(min(len(example_files), 4))
+    for idx, fname in enumerate(example_files[:4]):
+        with cols_prev[idx]:
+            st.image(os.path.join(examples_dir, fname), caption=f"Пример {idx + 1}", use_container_width=True)
+
+    selected_example = st.selectbox(
+        "Активный пример для анализа:",
+        options=example_files,
+        format_func=lambda x: f"Пример {example_files.index(x) + 1} ({x})",
+    )
+    image = Image.open(os.path.join(examples_dir, selected_example)).convert("RGB")
+else:
+    uploaded_file = st.file_uploader("Загрузите фотографию лица (JPG, PNG)", type=list(("jpg", "jpeg", "png")))
+    if uploaded_file is not None:
+        image = Image.open(uploaded_file).convert("RGB")
+
+# --- Запуск анализа ---
+if image is not None:
     image_rgb = np.array(image)
 
     with st.spinner("Сегментация анатомических зон и анализ состояния пор..."):
@@ -137,9 +163,9 @@ if uploaded_file is not None:
         else "Доля зоны с чистыми порами"
     )
     result_caption = (
-        "Результат: Наложение загрязненных пор (серый тон)"
+        "3. Результат: Загрязненные поры (серый тон)"
         if display_mode == "clogged"
-        else "Результат: Наложение чистых пор (зелёный градиент: выше непрозрачность = чище кожа)"
+        else "3. Результат: Чистые поры (зелёный градиент)"
     )
 
     c1, c2, c3 = st.columns(3)
@@ -147,8 +173,14 @@ if uploaded_file is not None:
     c2.metric(metric_label, f"{stats['target_percent']}%")
     c3.metric("Исключённые зоны", "Волосы, фон, глаза+ресницы, брови, губы, ноздри")
 
-    col1, col2 = st.columns(2)
+    col1, col2, col3 = st.columns(3)
     with col1:
-        st.image(image_rgb, caption="Исходное фото", use_container_width=True)
+        st.image(image_rgb, caption="1. Исходное фото", use_container_width=True)
     with col2:
+        st.image(
+            clean_skin_mask,
+            caption="2. Маска области анализа (глаза+ресницы, ноздри и др. исключены)",
+            use_container_width=True,
+        )
+    with col3:
         st.image(overlay_rgb, caption=result_caption, use_container_width=True)
