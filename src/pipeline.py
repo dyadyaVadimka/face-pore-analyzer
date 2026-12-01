@@ -11,7 +11,7 @@ def softmax(logits: np.ndarray) -> np.ndarray:
 class PoreAnalyzerPipeline:
     def __init__(self, resnet_onnx_path: str):
         self.session = ort.InferenceSession(resnet_onnx_path, providers=["CPUExecutionProvider"])
-        self.input_name = self.session.get_inputs()[0].name
+        self.input_name = self.session.get_inputs().name
         self.mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
         self.std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
@@ -24,6 +24,19 @@ class PoreAnalyzerPipeline:
             img = np.transpose(img, (2, 0, 1))
             batch.append(img)
         return np.stack(batch, axis=0)
+
+    def _make_overlay(self, image_rgb: np.ndarray, heatmap: np.ndarray, mode: str = "red") -> np.ndarray:
+        img_f = image_rgb.astype(np.float32)
+        if mode == "red":
+            color_layer = np.zeros_like(img_f)
+            color_layer[:, :, 0] = 255.0
+            alpha = (heatmap * 0.55)[:, :, None]
+        else:
+            # Нейтральное серое наложение (графитово-серый оттенок поверх проблемных зон)
+            color_layer = np.full_like(img_f, 75.0)
+            alpha = (heatmap * 0.65)[:, :, None]
+        blended = img_f * (1.0 - alpha) + color_layer * alpha
+        return np.clip(blended, 0, 255).astype(np.uint8)
 
     def analyze(
         self,
@@ -43,7 +56,12 @@ class PoreAnalyzerPipeline:
         ys, xs = np.where(skin_bin > 0)
         if len(ys) == 0:
             empty = np.zeros((h, w), dtype=np.uint8)
-            return empty, image_rgb.copy(), {"patches_analyzed": 0, "clogged_percent": 0.0}
+            orig = image_rgb.copy()
+            return (
+                {"gauss": empty, "no_gauss": empty},
+                {"red_gauss": orig, "red_no_gauss": orig, "gray_gauss": orig, "gray_no_gauss": orig},
+                {"patches_analyzed": 0, "clogged_percent": 0.0},
+            )
 
         y_start, y_end = max(0, ys.min() - patch_size // 2), min(h, ys.max() + patch_size // 2)
         x_start, x_end = max(0, xs.min() - patch_size // 2), min(w, xs.max() + patch_size // 2)
@@ -57,7 +75,12 @@ class PoreAnalyzerPipeline:
 
         if not patches:
             empty = np.zeros((h, w), dtype=np.uint8)
-            return empty, image_rgb.copy(), {"patches_analyzed": 0, "clogged_percent": 0.0}
+            orig = image_rgb.copy()
+            return (
+                {"gauss": empty, "no_gauss": empty},
+                {"red_gauss": orig, "red_no_gauss": orig, "gray_gauss": orig, "gray_no_gauss": orig},
+                {"patches_analyzed": 0, "clogged_percent": 0.0},
+            )
 
         probs_all = []
         for i in range(0, len(patches), batch_size):
@@ -66,32 +89,45 @@ class PoreAnalyzerPipeline:
             probs = softmax(logits)[:, clogged_class_idx]
             probs_all.extend(probs.tolist())
 
-        prob_sum = np.zeros((h, w), dtype=np.float32)
-        weight_sum = np.zeros((h, w), dtype=np.float32)
-
+        # 1. Карта С фильтром Гаусса
+        prob_sum_g = np.zeros((h, w), dtype=np.float32)
+        weight_sum_g = np.zeros((h, w), dtype=np.float32)
         g1d = cv2.getGaussianKernel(patch_size, patch_size * 0.35)
         gauss_window = (g1d @ g1d.T).astype(np.float32)
 
+        # 2. Карта БЕЗ фильтра Гаусса (равномерные веса окна = 1.0)
+        prob_sum_flat = np.zeros((h, w), dtype=np.float32)
+        weight_sum_flat = np.zeros((h, w), dtype=np.float32)
+        flat_window = np.ones((patch_size, patch_size), dtype=np.float32)
+
         for (y, x), prob in zip(coords, probs_all):
             effective_prob = prob if prob >= prob_threshold else 0.0
-            prob_sum[y:y + patch_size, x:x + patch_size] += effective_prob * gauss_window
-            weight_sum[y:y + patch_size, x:x + patch_size] += gauss_window
+            prob_sum_g[y:y + patch_size, x:x + patch_size] += effective_prob * gauss_window
+            weight_sum_g[y:y + patch_size, x:x + patch_size] += gauss_window
 
-        heatmap = np.divide(prob_sum, weight_sum, out=np.zeros_like(prob_sum), where=weight_sum > 0)
-        heatmap = heatmap * skin_bin
-        gray_mask = np.clip(heatmap * 255.0, 0, 255).astype(np.uint8)
+            prob_sum_flat[y:y + patch_size, x:x + patch_size] += effective_prob * flat_window
+            weight_sum_flat[y:y + patch_size, x:x + patch_size] += flat_window
 
-        overlay_rgb = image_rgb.copy()
-        red_layer = np.zeros_like(image_rgb, dtype=np.float32)
-        red_layer[:, :, 0] = 255.0
-        alpha = (heatmap * 0.55)[:, :, None]
-        overlay_rgb = (overlay_rgb.astype(np.float32) * (1.0 - alpha) + red_layer * alpha).astype(np.uint8)
+        hm_gauss = np.divide(prob_sum_g, weight_sum_g, out=np.zeros_like(prob_sum_g), where=weight_sum_g > 0) * skin_bin
+        hm_flat = np.divide(prob_sum_flat, weight_sum_flat, out=np.zeros_like(prob_sum_flat), where=weight_sum_flat > 0) * skin_bin
+
+        masks = {
+            "gauss": np.clip(hm_gauss * 255.0, 0, 255).astype(np.uint8),
+            "no_gauss": np.clip(hm_flat * 255.0, 0, 255).astype(np.uint8),
+        }
+
+        overlays = {
+            "red_gauss": self._make_overlay(image_rgb, hm_gauss, mode="red"),
+            "red_no_gauss": self._make_overlay(image_rgb, hm_flat, mode="red"),
+            "gray_gauss": self._make_overlay(image_rgb, hm_gauss, mode="gray"),
+            "gray_no_gauss": self._make_overlay(image_rgb, hm_flat, mode="gray"),
+        }
 
         total_skin_px = np.sum(skin_bin > 0)
-        clogged_px = np.sum((heatmap >= prob_threshold) & (skin_bin > 0))
+        clogged_px = np.sum((hm_flat >= prob_threshold) & (skin_bin > 0))
         clogged_percent = (clogged_px / total_skin_px * 100.0) if total_skin_px > 0 else 0.0
 
-        return gray_mask, overlay_rgb, {
+        return masks, overlays, {
             "patches_analyzed": len(patches),
             "clogged_percent": round(float(clogged_percent), 1),
         }

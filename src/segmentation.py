@@ -6,7 +6,7 @@ import onnxruntime as ort
 class FaceSkinSegmenter:
     def __init__(self, onnx_path: str):
         self.session = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
-        self.input_name = self.session.get_inputs()[0].name
+        self.input_name = self.session.get_inputs().name
         self.mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
         self.std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
@@ -17,7 +17,9 @@ class FaceSkinSegmenter:
         img = np.transpose(img, (2, 0, 1))
         return np.expand_dims(img, axis=0)
 
-    def _extract_nostrils_mask(self, image_rgb: np.ndarray, nose_mask: np.ndarray) -> np.ndarray:
+    def _extract_nostrils_mask(
+        self, image_rgb: np.ndarray, nose_mask: np.ndarray, nostril_percentile: int = 22
+    ) -> np.ndarray:
         nostrils_mask = np.zeros_like(nose_mask, dtype=np.uint8)
         ys, xs = np.where(nose_mask > 0)
         if len(ys) == 0:
@@ -36,7 +38,7 @@ class FaceSkinSegmenter:
         if len(zone_pixels) < 20:
             return nostrils_mask
 
-        adaptive_thresh = min(np.percentile(zone_pixels, 22), 95)
+        adaptive_thresh = min(np.percentile(zone_pixels, nostril_percentile), 115)
         raw_nostrils = ((gray <= adaptive_thresh) & (lower_nose_zone > 0)).astype(np.uint8) * 255
 
         kernel_close = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
@@ -45,18 +47,23 @@ class FaceSkinSegmenter:
         nostrils_mask = cv2.dilate(raw_nostrils, kernel_dilate, iterations=1)
         return nostrils_mask
 
-    def get_clean_skin_mask(self, image_rgb: np.ndarray, erosion_px: int = 5, eye_dilate_ratio: float = 0.025):
+    def get_clean_skin_mask(
+        self,
+        image_rgb: np.ndarray,
+        erosion_px: int = 5,
+        eye_dilate_ratio: float = 0.045,
+        nostril_percentile: int = 22,
+    ):
         h, w = image_rgb.shape[:2]
         inp = self._preprocess(image_rgb)
         logits, = self.session.run(None, {self.input_name: inp})
-        parsing = np.argmax(logits[0], axis=0).astype(np.uint8)
+        parsing = np.argmax(logits, axis=0).astype(np.uint8)
         parsing_full = cv2.resize(parsing, (w, h), interpolation=cv2.INTER_NEAREST)
 
-        # Класс 1 = кожа лица, класс 10 = нос
         skin_mask = (parsing_full == 1).astype(np.uint8) * 255
         nose_mask = (parsing_full == 10).astype(np.uint8) * 255
 
-        # Классы 4 и 5 = глаза. Расширяем контур, чтобы исключить ресницы
+        # Расширяем область глаз (классы 4 и 5), чтобы исключить ресницы
         eyes_mask = ((parsing_full == 4) | (parsing_full == 5)).astype(np.uint8) * 255
         eye_pad = max(9, int(min(h, w) * eye_dilate_ratio))
         if eye_pad % 2 == 0:
@@ -64,11 +71,10 @@ class FaceSkinSegmenter:
         kernel_eye = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (eye_pad, eye_pad))
         eyes_dilated = cv2.dilate(eyes_mask, kernel_eye, iterations=1)
 
-        # Исключаем ноздри из области носа
-        nostrils_mask = self._extract_nostrils_mask(image_rgb, nose_mask)
+        # Вырезаем ноздри из маски носа
+        nostrils_mask = self._extract_nostrils_mask(image_rgb, nose_mask, nostril_percentile=nostril_percentile)
         nose_without_nostrils = cv2.bitwise_and(nose_mask, cv2.bitwise_not(nostrils_mask))
 
-        # Итоговая чистая маска кожи
         combined_skin = cv2.bitwise_or(skin_mask, nose_without_nostrils)
         combined_skin = cv2.bitwise_and(combined_skin, cv2.bitwise_not(eyes_dilated))
 
