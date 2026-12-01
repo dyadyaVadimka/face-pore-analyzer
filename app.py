@@ -23,7 +23,7 @@ segmenter, analyzer = load_models()
 
 st.sidebar.header("Параметры анализа")
 prob_threshold = st.sidebar.slider("Порог уверенности модели", 0.30, 0.90, 0.55, 0.05)
-patch_size = st.sidebar.select_slider("Размер окна анализа (px)", options=[64, 96, 128, 160, 224], value=96)
+patch_size = st.sidebar.select_slider("Размер окна анализа (px)", options=[64, 96, 128, 160], value=96)
 min_skin_ratio = st.sidebar.slider("Мин. доля чистой кожи в окне", 0.60, 1.00, 0.85, 0.05)
 eye_dilate = st.sidebar.slider("Расширение зоны глаз (от ресниц)", 0.01, 0.06, 0.025, 0.005)
 clogged_idx = st.sidebar.radio(
