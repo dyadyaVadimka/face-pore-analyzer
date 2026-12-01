@@ -11,11 +11,11 @@ def softmax(logits: np.ndarray) -> np.ndarray:
 class PoreAnalyzerPipeline:
     def __init__(self, resnet_onnx_path: str):
         self.session = ort.InferenceSession(resnet_onnx_path, providers=["CPUExecutionProvider"])
-        self.input_name = self.session.get_inputs().name
+        self.input_name = next(iter(self.session.get_inputs())).name
         self.mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
         self.std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
-    def _prepare_batch(self, patches: list[np.ndarray]) -> np.ndarray:
+    def _prepare_batch(self, patches: list) -> np.ndarray:
         batch = []
         for patch in patches:
             resized = cv2.resize(patch, (224, 224), interpolation=cv2.INTER_LINEAR)
@@ -32,7 +32,6 @@ class PoreAnalyzerPipeline:
             color_layer[:, :, 0] = 255.0
             alpha = (heatmap * 0.55)[:, :, None]
         else:
-            # Нейтральное серое наложение (графитово-серый оттенок поверх проблемных зон)
             color_layer = np.full_like(img_f, 75.0)
             alpha = (heatmap * 0.65)[:, :, None]
         blended = img_f * (1.0 - alpha) + color_layer * alpha
@@ -89,13 +88,11 @@ class PoreAnalyzerPipeline:
             probs = softmax(logits)[:, clogged_class_idx]
             probs_all.extend(probs.tolist())
 
-        # 1. Карта С фильтром Гаусса
         prob_sum_g = np.zeros((h, w), dtype=np.float32)
         weight_sum_g = np.zeros((h, w), dtype=np.float32)
         g1d = cv2.getGaussianKernel(patch_size, patch_size * 0.35)
         gauss_window = (g1d @ g1d.T).astype(np.float32)
 
-        # 2. Карта БЕЗ фильтра Гаусса (равномерные веса окна = 1.0)
         prob_sum_flat = np.zeros((h, w), dtype=np.float32)
         weight_sum_flat = np.zeros((h, w), dtype=np.float32)
         flat_window = np.ones((patch_size, patch_size), dtype=np.float32)

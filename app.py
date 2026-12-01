@@ -50,16 +50,16 @@ st.sidebar.button("Сбросить ноздри к настройкам по у
 
 st.sidebar.header("2. Параметры классификатора пор")
 prob_threshold = st.sidebar.slider("Порог уверенности модели", 0.30, 0.90, 0.55, 0.05)
-patch_size = st.sidebar.select_slider("Размер окна анализа (px)", options=, value=96)
+patch_size = st.sidebar.select_slider("Размер окна анализа (px)", options=list((64, 96, 128, 160)), value=96)
 min_skin_ratio = st.sidebar.slider("Мин. доля чистой кожи в окне", 0.60, 1.00, 0.85, 0.05)
 clogged_idx = st.sidebar.radio(
     "Индекс класса загрязненных пор",
-    options=,
+    options=list((1, 0)),
     format_func=lambda x: "Класс 1 (clogged)" if x == 1 else "Класс 0 (clogged)",
     index=0,
 )
 
-uploaded_file = st.file_uploader("Загрузите фотографию лица (JPG, PNG)", type=["jpg", "jpeg", "png"])
+uploaded_file = st.file_uploader("Загрузите фотографию лица (JPG, PNG)", type=list(("jpg", "jpeg", "png")))
 
 if uploaded_file is not None:
     image = Image.open(uploaded_file).convert("RGB")

@@ -6,7 +6,7 @@ import onnxruntime as ort
 class FaceSkinSegmenter:
     def __init__(self, onnx_path: str):
         self.session = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
-        self.input_name = self.session.get_inputs().name
+        self.input_name = next(iter(self.session.get_inputs())).name
         self.mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
         self.std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
@@ -63,7 +63,6 @@ class FaceSkinSegmenter:
         skin_mask = (parsing_full == 1).astype(np.uint8) * 255
         nose_mask = (parsing_full == 10).astype(np.uint8) * 255
 
-        # Расширяем область глаз (классы 4 и 5), чтобы исключить ресницы
         eyes_mask = ((parsing_full == 4) | (parsing_full == 5)).astype(np.uint8) * 255
         eye_pad = max(9, int(min(h, w) * eye_dilate_ratio))
         if eye_pad % 2 == 0:
@@ -71,7 +70,6 @@ class FaceSkinSegmenter:
         kernel_eye = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (eye_pad, eye_pad))
         eyes_dilated = cv2.dilate(eyes_mask, kernel_eye, iterations=1)
 
-        # Вырезаем ноздри из маски носа
         nostrils_mask = self._extract_nostrils_mask(image_rgb, nose_mask, nostril_percentile=nostril_percentile)
         nose_without_nostrils = cv2.bitwise_and(nose_mask, cv2.bitwise_not(nostrils_mask))
 
