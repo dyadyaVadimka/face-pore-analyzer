@@ -57,7 +57,7 @@ class FaceSkinSegmenter:
         h, w = image_rgb.shape[:2]
         inp = self._preprocess(image_rgb)
         logits, = self.session.run(None, {self.input_name: inp})
-        parsing = np.argmax(logits, axis=0).astype(np.uint8)
+        parsing = np.squeeze(np.argmax(logits, axis=1)).astype(np.uint8)
         parsing_full = cv2.resize(parsing, (w, h), interpolation=cv2.INTER_NEAREST)
 
         skin_mask = (parsing_full == 1).astype(np.uint8) * 255
