@@ -22,13 +22,13 @@ def reset_nostril_default():
 
 
 @st.cache_resource
-def load_models():
+def load_models(version: str = "v2"):
     segmenter = FaceSkinSegmenter("models/bisenet_face_parsing.onnx")
     analyzer = PoreAnalyzerPipeline("models/pore_resnet50.onnx")
     return segmenter, analyzer
 
 
-segmenter, analyzer = load_models()
+segmenter, analyzer = load_models("v2")
 
 st.sidebar.header("1. Сегментация кожи и исключения")
 eye_dilate = st.sidebar.slider(
