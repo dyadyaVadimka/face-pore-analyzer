@@ -2,7 +2,7 @@
 
 An end-to-end Computer Vision and Deep Learning web application for automated facial skin segmentation and pore condition analysis.
 
-👉 **[Open Live Demo]([[https://streamlit.app](https://face-pore-analyzer.streamlit.app/)](https://face-pore-analyzer.streamlit.app/))**
+👉 **[Open Live Demo](https://face-pore-analyzer.streamlit.app/)**
 
 ---
 
