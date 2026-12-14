@@ -8,8 +8,6 @@ app_port: 7860
 pinned: false
 ---
 
-[![Open in Streamlit](https://streamlit.io)](https://face-pore-analyzer.streamlit.app/)
-
 **Демо-приложение (работает онлайн):** [https://face-pore-analyzer.streamlit.app/](https://face-pore-analyzer.streamlit.app/)
 
 
