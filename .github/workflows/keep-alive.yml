@@ -3,10 +3,15 @@ name: Keep Streamlit App Alive
 on:
   schedule:
     - cron: '0 */6 * * *'
+    - cron: '0 0 1 * *'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   wake-up:
+    if: github.event.schedule != '0 0 1 * *'
     runs-on: ubuntu-latest
 
     steps:
@@ -51,3 +56,18 @@ jobs:
 
               browser.close()
           EOF
+
+  keep-repo-active:
+    if: github.event.schedule == '0 0 1 * *'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create monthly empty commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git commit --allow-empty -m "chore: keep repository active"
+          git push
