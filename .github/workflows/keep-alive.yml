@@ -1,0 +1,16 @@
+name: Keep Streamlit App Awake
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake up Streamlit app via headless browser
+        uses: gpenessot/streamlit-keep-alive@v1
+        with:
+          app-urls: |
+            https://face-pore-analyzer.streamlit.app/
