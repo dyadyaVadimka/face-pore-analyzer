@@ -10,7 +10,7 @@ An end-to-end Computer Vision and Deep Learning web application for automated fa
 
 **Face Pore Analyzer** takes a facial image, isolates relevant skin zones using semantic segmentation combined with classical Computer Vision filtering, extracts localized skin patches, and classifies pore conditions using a convolutional neural network.
 
-The project covers the full ML engineering lifecycle: dataset curation, leakage-free validation, model training from scratch, containerization, and automated cloud uptime monitoring.
+The project covers the full ML engineering lifecycle: dataset curation (selection, cropping, labeling), leakage-free validation, model training from scratch, containerization, and automated cloud uptime monitoring.
 
 ---
 
@@ -18,7 +18,7 @@ The project covers the full ML engineering lifecycle: dataset curation, leakage-
 
 ```text
 Input Image ──▶ Facial Segmentation (BiSeNet) ──▶ Nostril & Artifact Filtering (OpenCV)
-                                                               │
+                                                                             │
 Final Visualization & Metrics ◀── Patch Classification (ResNet) ◀── Skin Patch Extraction
 ```
 
@@ -44,45 +44,6 @@ Final Visualization & Metrics ◀── Patch Classification (ResNet) ◀── 
 | Category | Technologies |
 | :--- | :--- |
 | **Deep Learning & CV** | PyTorch, Torchvision, OpenCV, BiSeNet, ResNet |
+| **MLOps / Model Deployment (деплой и инференс)** | ONNX, ONNX Runtime |
 | **Web Interface** | Streamlit |
 | **DevOps & Automation** | Docker, GitHub Actions, Playwright |
-
----
-
-## 📂 Repository Structure
-
-```text
-face-pore-analyzer/
-├── .github/workflows/
-│   └── keep-alive.yml     # Automated health check & wake-up pipeline
-├── examples/              # Sample facial images for quick testing
-├── models/                # Trained model weights & architecture definitions
-├── src/                   # Segmentation, preprocessing, and inference modules
-├── app.py                 # Streamlit web application entry point
-├── Dockerfile             # Docker container configuration
-└── requirements.txt       # Project dependencies
-```
-
----
-
-## 🚀 Local Installation & Usage
-
-### Option 1: Run with Python
-
-```bash
-git clone https://github.com
-cd face-pore-analyzer
-pip install -r requirements.txt
-streamlit run app.py
-```
-
-### Option 2: Run with Docker
-
-```bash
-git clone https://github.com
-cd face-pore-analyzer
-docker build -t face-pore-analyzer .
-docker run -p 8501:8501 face-pore-analyzer
-```
-
-Open `http://localhost:8501` in your browser after starting the server.
