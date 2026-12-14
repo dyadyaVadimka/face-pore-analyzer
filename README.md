@@ -1,11 +1,6 @@
 ---
 title: AI Pore Analyzer — Clinical & Research Tool
-emoji: 🔬
-colorFrom: green
-colorTo: gray
 sdk: docker
-app_port: 7860
-pinned: false
 ---
 
 **Демо-приложение (работает онлайн):** [https://face-pore-analyzer.streamlit.app/](https://face-pore-analyzer.streamlit.app/)
