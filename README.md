@@ -1,14 +1,8 @@
 # 🔍 Face Pore Analyzer
 
-[![Streamlit App](https://streamlit.io)](https://streamlit.app)
-[![Keep Streamlit App Alive](https://github.com)](https://github.com)
-![Python](https://shields.io)
-![PyTorch](https://shields.io)
-![Docker](https://shields.io)
-
 An end-to-end Computer Vision and Deep Learning web application for automated facial skin segmentation and pore condition analysis.
 
-👉 **[Open Live Demo](https://streamlit.app)**
+👉 **[Open Live Demo]([https://streamlit.app](https://face-pore-analyzer.streamlit.app/))**
 
 ---
 
