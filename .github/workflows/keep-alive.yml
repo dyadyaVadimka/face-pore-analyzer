@@ -2,9 +2,7 @@ name: Keep Streamlit App Alive
 
 on:
   schedule:
-    # Запускать каждые 6 часов (в 00:00, 06:00, 12:00, 18:00 по UTC)
     - cron: '0 */6 * * *'
-  # Позволяет запускать скрипт вручную во вкладке Actions для проверки
   workflow_dispatch:
 
 jobs:
@@ -26,7 +24,7 @@ jobs:
         env:
           APP_URL: 'https://face-pore-analyzer.streamlit.app/'
         run: |
-          python -c "
+          python - << 'EOF'
           import os
           import time
           from playwright.sync_api import sync_playwright
@@ -36,23 +34,20 @@ jobs:
           with sync_playwright() as p:
               browser = p.chromium.launch(headless=True)
               page = browser.new_page()
-              print(f'Открываю {url}...')
+              print(f"Открываю {url}...")
               page.goto(url, timeout=60000)
-              
-              # Ждем прогрузки интерфейса или заглушки сна
+
               time.sleep(10)
-              
-              # Ищем кнопку пробуждения Streamlit
-              wake_button = page.locator('button:has-text(\"Yes, get this app back up!\")')
-              
+
+              wake_button = page.locator('button:has-text("Yes, get this app back up!")')
+
               if wake_button.is_visible():
-                  print('Приложение спит. Нажимаю кнопку пробуждения...')
+                  print("Приложение спит. Нажимаю кнопку пробуждения...")
                   wake_button.click()
-                  # Ждем запуска контейнера
                   time.sleep(30)
-                  print('Команда на пробуждение отправлена.')
+                  print("Команда на пробуждение отправлена.")
               else:
-                  print('Приложение уже активно и работает.')
-                  
+                  print("Приложение уже активно и работает.")
+
               browser.close()
-          "
+          EOF
