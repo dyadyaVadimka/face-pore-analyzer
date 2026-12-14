@@ -8,6 +8,11 @@ app_port: 7860
 pinned: false
 ---
 
+[![Open in Streamlit](https://streamlit.io)](https://face-pore-analyzer.streamlit.app/)
+
+**Демо-приложение (работает онлайн):** [https://face-pore-analyzer.streamlit.app/](https://face-pore-analyzer.streamlit.app/)
+
+
 # AI Анализ состояния пор кожи лица (Clinical & Research Tool)
 
 Инструмент-советчик для **врачей-дерматологов**, а также исследовательский комплекс для **оценки эффективности очищающих средств для кожи (натуральных и синтетических)**. Может также применяться пользователями с экспертизой в дерматологии.
